@@ -14,7 +14,7 @@ if [[ -x "$HOME/.nvm/versions/node/v24.20.0/bin/node" ]]; then
 fi
 node -e 'if(+process.versions.node.split(".")[0]<22)throw Error("Node 22+ required")'
 if [[ $option == 4 ]]; then
-  exec node --test fewzen/test.mjs
+  exec node --test fewzen/test.mjs fewzen/rehearsal.test.mjs
 fi
 args=()
 if [[ $option == 1 ]]; then

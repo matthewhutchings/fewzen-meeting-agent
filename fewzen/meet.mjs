@@ -57,7 +57,7 @@ async function run(){
   input.on('SIGINT',stop)
   process.on('SIGINT',stop)
   process.on('SIGTERM',stop)
-  input.on('close',stop)
+  input.on('close',()=>{if(child.exitCode===null)stop()})
   let running, synced=0, failed=false
   function sync(){
     if(running)return running
@@ -87,6 +87,7 @@ async function run(){
       console.error('AgentCall:',clean(e.message).replaceAll(process.env.AGENTCALL_API_KEY,'[hidden]').slice(0,200))
     }else if(e.event?.startsWith('call.')){
       console.log(clean(e.event),clean(e.reason||''))
+      if(e.event==='call.ended' && e.reason==='connection_lost')console.warn('Connection lost. Check Meet and remove the bot if still present.')
       if(e.event==='call.bot_ready'&&!ready){
         ready=true
         send({command:'inject.natural',text:'Introduce yourself as Fewzen AI and say this call is being transcribed. Say “Fewzen” to address me.'})
@@ -99,7 +100,7 @@ async function run(){
   s.ended=true;persist()
   await sync()
   if(failed)throw Error('Run recovery after fixing the connection.')
-  if(!ready||code)throw Error('Check AgentCall access, credits, network and Meet admission.')
+  if(!ready||code!==0)throw Error('Check AgentCall access, credits, network and Meet admission.')
   console.log(s.lines.length?'Private draft synced.':'No transcript received. No meeting written.')
 }
 run().catch(e=>{console.error(clean(e.message));process.exitCode=1}).finally(()=>input.close())
