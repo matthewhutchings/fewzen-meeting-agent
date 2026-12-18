@@ -1,3 +1,24 @@
+# Fewzen AI for Google Meet
+
+Local Mac pilot built on AgentCall. The bridge, camera template and transcript writer run on your Mac. AgentCall hosts the participant, speech and transcription. Fewzen stores a private draft through MCP.
+
+## Run
+
+Use Node 22+ and zsh. In the repository root, run `zsh Fewzen.command`. For Finder, run `chmod +x Fewzen.command` once and double-click it. Option 2 previews the orb in a browser. Click the orb for the speaking animation. Option 4 runs offline tests.
+
+For a live rehearsal, choose 1. The launcher uses the upstream ws dependency (installed on demand), an [AgentCall key](https://app.agentcall.dev/api-keys) with available credits and a Fewzen staff MCP key with workspace read/write access. Enter keys at the hidden prompts. The bridge receives only the AgentCall key. Do not paste secrets in chat, source files or meeting URLs.
+
+1. Start an empty Google Meet, select an internal test workspace by number and paste the standard Meet link. Confirm consent before typing JOIN. AgentCall may charge for the call.
+2. Admit Fewzen AI. Ask “Fewzen, can you hear me?” and “Fewzen, what is the transcript sync status?” Keep the Mac awake and the Terminal open.
+3. Check Meetings in the chosen workspace. A private draft should update about every five seconds when there is new speech. Refresh the page if necessary. Type `leave` and press Return to finish. Remove the participant in Meet if the bridge loses contact.
+4. Local unencrypted recovery snapshots live in `~/Library/Application Support/Fewzen Meet` with owner-only permissions. For an interrupted sync, close the old session before option 3. Delete local copies after verification according to your retention policy. Terminal scrollback also includes speech.
+
+Only confirmed speech events and generated voice text are captured. A generated reply may be interrupted before it is fully spoken. Times use provider timestamps when supplied and local receipt time otherwise. Audio gaps cannot be recovered by replaying a local snapshot. The current Fewzen tool replaces a transcript, capped at 100,000 characters. Longer calls retain their full local copy but cloud updates stop at that limit.
+
+The voice can report sync status. No spoken commands can select another workspace, publish, search client files or execute arbitrary tools. The pilot wraps the Node visual bridge directly and needs no coding assistant during a call. The original upstream instructions below describe a separate, broader workflow.
+
+---
+
 # join-meeting
 
 **Let any AI agent join and participate in video meetings via voice.**

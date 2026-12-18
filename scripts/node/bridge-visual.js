@@ -352,7 +352,7 @@ function emitFile(event) {
 // Realtime transcript line: the --output file gets it with the time it was spoken. stdout
 // (only with --transcript-events) gets it without: every character there costs the agent tokens.
 function emitTranscript(line, timestamp, toStdout) {
-  if (toStdout) console.log(JSON.stringify(line));
+  if (toStdout) console.log(JSON.stringify({ ...line, timestamp }));
   const spoken = lineTime(timestamp);
   emitFile(spoken ? { ...line, timestamp: spoken } : line);
 }
@@ -717,7 +717,7 @@ function startTemplateServer(templateName) {
 
       const filePath = resolvePath(join(templateDir, urlPath));
       // Prevent path traversal — file must be inside template directory
-      if (!filePath.startsWith(resolvePath(templateDir))) {
+      if (!filePath.startsWith(resolvePath(templateDir) + '/')) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -961,7 +961,7 @@ async function main() {
     const params = {
       meet_url: opts.meetURL,
       bot_name: opts.name,
-      mode: 'webpage-av-screenshare',
+      mode: opts.template === 'fewzen' ? 'webpage-av' : 'webpage-av-screenshare',
       voice_strategy: opts.collaborative ? 'collaborative' : 'direct',
       transcription: true,
     };

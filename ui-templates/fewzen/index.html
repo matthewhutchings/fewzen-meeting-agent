@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Fewzen AI</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; }
+  .container { text-align: center; }
+  canvas { display: block; margin: 0 auto; }
+  .name { color: #e0e0e0; font-size: 22px; font-weight: 500; margin-top: 16px; letter-spacing: 0.5px; }
+  .status { color: #666; font-size: 15px; margin-top: 10px; text-transform: uppercase; letter-spacing: 1.5px; }
+  #tasks { margin-top: 14px; font-size: 13px; color: #777; line-height: 1.7; }
+  #tasks div { opacity: 1; transition: opacity 400ms ease; padding: 1px 0; }
+  #tasks div.fading { opacity: 0; }
+body{background:radial-gradient(ellipse at center,#103733,#051416 72%)}canvas{width:min(55vh,65vw)}.name{font-size:clamp(22px,5vh,52px);letter-spacing:-.05em;color:#f0fff9;margin-top:0}.status{font-size:clamp(13px,2.4vh,22px);color:#84fbd2}#tasks{color:white}</style>
+</head>
+<body>
+<div class="container">
+  <canvas id="orb"></canvas>
+  <div id="name" class="name"></div>
+  <div id="status" class="status">listening</div>
+  <div style="font: 13px system-ui;color:#94beb8;margin-top:12px">AI participant · Live transcription</div><div id="tasks"></div>
+</div>
+<script src="agentcall-audio.js"></script>
+<script>
+const canvas = document.getElementById('orb');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const nameEl = document.getElementById('name');
+
+const params = new URLSearchParams(window.location.search);
+nameEl.textContent = 'Fewzen AI';
+
+canvas.width = 400;
+canvas.height = 400;
+
+const colors = {
+  listening: [60, 130, 246],
+  speaking: [34, 197, 94],
+  thinking: [168, 85, 247],
+  idle: [100, 100, 100],
+  waiting_to_speak: [234, 179, 8],
+  interrupted: [239, 68, 68],
+  actively_listening: [96, 165, 250],
+  contextually_aware: [20, 184, 166],
+};
+
+let state = 'listening';
+let audioLevel = 0;
+let phase = 0;
+
+function getColor() {
+  return colors[state] || colors.idle;
+}
+
+function draw() {
+  const active=state==='speaking'||state==='talking';
+  phase+=active?.064:.019;
+  const r=107+Math.sin(phase*1.7)*(active?14:5)+audioLevel*10;
+  ctx.clearRect(0,0,400,400);
+  const hue=active?183:state==='thinking'?251:158;
+  const glow=ctx.createRadialGradient(200,200,12,200,200,197);
+  glow.addColorStop(0,'hsla('+hue+',88%,50%,.38)');
+  glow.addColorStop(1,'transparent');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,400,400);
+  ctx.globalCompositeOperation='lighter';
+  for(let j=0;j<42;j++){
+    ctx.beginPath();
+    for(let i=0;i<=120;i++){
+      const t=i*Math.PI/60, k=j/42;
+      const radius=r*(.78+.25*k)+17*Math.sin(3*t+phase+4*k)+10*Math.cos(2*t-phase*1.3+5*k);
+      ctx.lineTo(200+Math.cos(t)*radius,200+Math.sin(t)*radius);
+    }
+    ctx.strokeStyle='hsla('+(hue+j)+',92%,64%,.23)';ctx.stroke();
+  }
+  ctx.globalCompositeOperation='source-over';
+  audioLevel*=.95;requestAnimationFrame(draw);
+}
+draw();
+
+// WebSocket
+const wsURL = params.get('ws');
+let ws = null;
+
+const audioPlayer = new AgentCallAudio({
+  onStateChange: (playing) => {
+    audioLevel = playing ? 0.5 : 0;
+    // Audio player controls speaking/listening state (server sends too early)
+    if (playing) {
+      state = 'speaking';
+      statusEl.textContent = 'speaking';
+    } else {
+      state = 'listening';
+      statusEl.textContent = 'listening';
+    }
+  },
+  onSuspensionStart: () => {
+    state = 'interrupted';
+    statusEl.textContent = 'interrupted';
+  },
+  onSuspensionEnd: () => {
+    state = 'speaking';
+    statusEl.textContent = 'speaking';
+  },
+  onInterrupted: (info) => {
+    state = 'interrupted';
+    statusEl.textContent = 'interrupted';
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'tts.interrupted', ...info }));
+    }
+  }
+});
+
+if(location.protocol==='file:'){
+  statusEl.textContent='Preview · click to animate';
+  document.body.onclick=()=>{state=state==='speaking'?'listening':'speaking';statusEl.textContent='Preview · '+state};
+  document.querySelector('#status + div').textContent='Offline · no transcription';
+}
+if (wsURL && location.protocol!=='file:') {
+  ws = new WebSocket(wsURL);
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.event === 'voice.state' || msg.type === 'voice.state') {
+      const newState = msg.state || 'listening';
+      // Ignore server's listening reset if audio is still playing
+      if (newState === 'listening' && audioPlayer.isPlaying()) return;
+      // Suppress stale speaking/listening from drained tts.speak during interrupt
+      if (audioPlayer.interrupted && (newState === 'speaking' || newState === 'listening')) {
+        return;
+      }
+      state = newState;
+      statusEl.textContent = state.replace(/_/g, ' ');
+    }
+    if (msg.audio_level !== undefined) {
+      audioLevel = msg.audio_level;
+    }
+    audioPlayer.handleEvent(msg);
+  };
+}
+
+// --- Work-in-progress task list (polled from bridge's /tasks.json every 2s) ---
+let currentTasks = [];
+async function pollTasks() {
+  try {
+    const r = await fetch('tasks.json', { cache: 'no-store' });
+    if (!r.ok) return;
+    const data = await r.json();
+    renderTasks(Array.isArray(data.tasks) ? data.tasks : []);
+  } catch (e) { /* silent */ }
+}
+function renderTasks(newTasks) {
+  const container = document.getElementById('tasks');
+  const removed = currentTasks.filter(t => !newTasks.includes(t));
+  const added = newTasks.filter(t => !currentTasks.includes(t));
+  for (const t of removed) {
+    const el = container.querySelector(`[data-task="${CSS.escape(t)}"]`);
+    if (el) {
+      el.classList.add('fading');
+      setTimeout(() => el.remove(), 400);
+    }
+  }
+  for (const t of added) {
+    const el = document.createElement('div');
+    el.dataset.task = t;
+    el.textContent = t;
+    container.appendChild(el);
+  }
+  currentTasks = newTasks;
+}
+if(ws){setInterval(pollTasks,2000);pollTasks();}
+</script>
+</body>
+</html>
